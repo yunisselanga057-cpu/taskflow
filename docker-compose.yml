@@ -1,0 +1,61 @@
+services:
+
+  db:
+    image: postgres:16
+    container_name: taskflow_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       ${POSTGRES_DB}
+      POSTGRES_USER:     ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    container_name: taskflow_api
+    restart: unless-stopped
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+    environment:
+      DEBUG:            ${DEBUG}
+      SECRET_KEY:       ${SECRET_KEY}
+      ALLOWED_HOSTS:    ${ALLOWED_HOSTS}
+      DATABASE_URL:     postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      SMS_GATEWAY_URL:  ${SMS_GATEWAY_URL}
+      SMS_GATEWAY_KEY:  ${SMS_GATEWAY_KEY}
+      SMS_PROVEDOR_ID:  ${SMS_PROVEDOR_ID}
+      SMS_REMETENTE:    ${SMS_REMETENTE}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: taskflow_ui
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      DJANGO_API_URL:      http://backend:8000/api
+      NEXT_PUBLIC_API_URL: http://localhost:8000/api
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+
+volumes:
+  postgres_data:
